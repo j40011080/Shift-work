@@ -32,14 +32,13 @@ header{background:linear-gradient(120deg,#3a56d4,#8338ec 55%,#d6336c);padding:12
 .w{background:var(--acc);color:var(--bg);border-radius:6px;padding:3px 0;font-weight:700}.d:not(.today) b.we{color:#e5487d}
 #up li{font-family:'LXGW WenKai TC','Kaiti TC',serif;font-weight:700;color:var(--memo);font-size:17px}
 button.nav{font-size:32px;line-height:1;min-width:60px;min-height:52px;font-weight:700}button{touch-action:manipulation}
-#grid{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#grid .d{touch-action:pan-y}
+#multi button{flex:1;min-height:48px;font-weight:700}
 .d.sel{outline:3px solid var(--acc);outline-offset:-3px;background:color-mix(in srgb,var(--acc) 22%,var(--card))}
-.hint{color:var(--mute);font-size:13px;margin:6px 0}
 </style></head><body><main>
 <header><h1>班表記事</h1><button data-a="types">班別</button><button data-a="cycle">循環排班</button><button data-a="set">設定</button></header>
 <div class="row"><button class="nav" data-a="prev" aria-label="上個月">‹</button><div id="title"></div><button data-a="now">今天</button><button class="nav" data-a="next" aria-label="下個月">›</button></div>
+<div class="row" id="multi"></div>
 <div class="g" id="grid"></div>
-<p class="hint">在日期上左右拖拉可選取多天，一次設定班別</p>
 <h3>接下來的備忘</h3><ul id="up"></ul>
 <button data-a="ics">匯出備忘到手機行事曆（含提醒）</button>
 <p id="msg" style="color:var(--mute)">讀取中…</p>
@@ -60,18 +59,22 @@ function render(){
  let h='';for(let i=0;i<7;i++)h+=`<div class="w">${'日一二三四五六'[(S.ws+i)%7]}</div>`;
  h+='<div></div>'.repeat((a.getDay()-S.ws+7)%7);
  for(let d=new Date(a);d<=b;d.setDate(d.getDate()+1)){const k=key(d),t=shift(k),memo=S.days[k]?.m||'';
-  h+=`<button class="d${k===today?' today':''}" data-day="${k}"><b class="${d.getDay()%6?'':'we'}">${d.getDate()}</b><span class="m">${esc(memo.slice(0,10))}</span><span class="s" style="${t?`background:${esc(t.c)};color:#111`:''}">${t?esc(t.n):''}</span></button>`}
+  h+=`<button class="d${k===today?' today':''}${picked.has(k)?' sel':''}" aria-pressed="${picked.has(k)}" data-day="${k}"><b class="${d.getDay()%6?'':'we'}">${d.getDate()}</b><span class="m">${esc(memo.slice(0,10))}</span><span class="s" style="${t?`background:${esc(t.c)};color:#111`:''}">${t?esc(t.n):''}</span></button>`}
  $('#grid').innerHTML=h;
+ $('#multi').innerHTML=multi?`<button data-a="multiOff">取消多選</button><button class="p" data-a="multiDone"${picked.size?'':' disabled'}>${picked.size?`完成，設定 ${picked.size} 天`:'請點選日期'}</button>`:'<button data-a="multiOn">多選日期</button>';
  $('#up').innerHTML=Object.keys(S.days).filter(k=>k>=today&&S.days[k].m).sort().slice(0,5).map(k=>`<li>${k.slice(5).replace('-','/')}　${esc(S.days[k].m)}</li>`).join('')||'<li>點日期就能新增備忘</li>';
 }
 function save(){render();try{localStorage.setItem('shift-journal',JSON.stringify(S));$('#msg').textContent='已儲存在這台裝置'}catch(e){$('#msg').textContent='儲存失敗，請確認不是無痕模式'}}
 function open(html,foot='<button data-a="close">關閉</button>'){dlg.innerHTML='<span tabindex="-1" autofocus></span>'+html+'<div class="row">'+foot+'</div>';if(!dlg.open)dlg.showModal()}
 const opts=v=>S.types.map(t=>`<option value="${esc(t.id)}"${t.id===v?' selected':''}>${esc(t.n)}</option>`).join('');
-let seq=[],editDay,draft=[],picked=[],drag=null,dragged=false;
+let seq=[],editDay,draft=[],picked=new Set(),multi=false;
 const ui={
  day(k){editDay=k;const o=S.days[k]||{},cur=shift(k)?.id;open(`<h3>${k}</h3><label>班別<select id="t">${cur?'':'<option value="" selected disabled>尚未排班</option>'}${opts(cur)}</select></label><label>備忘<input id="m" value="${esc(o.m||'')}" maxlength="100"></label><button data-a="clearMemo">刪除備忘文字</button><div class="row"><button class="p" data-a="saveDay">儲存</button>${o.t?'<button data-a="clearDay">清除班別</button>':''}</div>`)},
- bulk(keys){picked=keys;const md=k=>k.slice(5).replace('-','/');open(`<h3>${md(keys[0])} 至 ${md(keys.at(-1))}，共 ${keys.length} 天</h3><p>點一下班別，套用到這幾天。備忘不會變動。</p>${S.types.map(t=>`<button class="chip" style="background:${esc(t.c)}" data-bulk="${esc(t.id)}">${esc(t.n)}</button>`).join('')}<p><button data-bulk="">清除手動設定的班別</button></p>`,'<button data-a="close">取消</button>')},
- setBulk(id){for(const k of picked){const m=S.days[k]?.m||'',t=id===cyc(k)?.id?'':id;if(t||m)S.days[k]={t,m};else delete S.days[k]}save();dlg.close()},
+ multiOn(){multi=true;picked.clear();render()},
+ multiOff(){multi=false;picked.clear();render()},
+ toggle(k){picked.has(k)?picked.delete(k):picked.add(k);render()},
+ multiDone(){const list=[...picked].sort().map(k=>k.slice(5).replace('-','/')).join('、');open(`<h3>設定 ${picked.size} 天的班別</h3><p>${list}</p><p>點一下班別就會套用，備忘不會變動。</p>${S.types.map(t=>`<button class="chip" style="background:${esc(t.c)}" data-bulk="${esc(t.id)}">${esc(t.n)}</button>`).join('')}<p><button data-bulk="">清除手動設定的班別</button></p>`,'<button data-a="close">返回</button>')},
+ setBulk(id){for(const k of picked){const m=S.days[k]?.m||'',t=id===cyc(k)?.id?'':id;if(t||m)S.days[k]={t,m};else delete S.days[k]}multi=false;picked.clear();save();dlg.close()},
  saveDay(){let t=$('#t').value;if(t===cyc(editDay)?.id)t='';const m=$('#m').value.trim();if(t||m)S.days[editDay]={t,m};else delete S.days[editDay];save();dlg.close()},
  clearDay(){const o=S.days[editDay];o.t='';if(!o.m)delete S.days[editDay];save();dlg.close()},
  clearMemo(){$('#m').value=''},
@@ -104,24 +107,13 @@ $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
  }catch(x){open('<p>這個檔案不是班表記事的備份。</p>')}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.a==='close')return dlg.close();if(!ready)return;
- if(d.bulk!==undefined)ui.setBulk(d.bulk);else if(d.day)ui.day(d.day);else if(d.a)ui[d.a]();else if(d.add){seq.push(d.add);ui.showSeq()}
+ if(d.bulk!==undefined)ui.setBulk(d.bulk);else if(d.day)multi?ui.toggle(d.day):ui.day(d.day);else if(d.a)ui[d.a]();else if(d.add){seq.push(d.add);ui.showSeq()}
  else if(d.rm){const c=S.cycles[+d.rm];open(`<h3>確定移除這個區段？</h3><p>${c.from} 至 ${c.to}</p>`,`<button data-a="cycle">取消</button><button class="p" data-ok="${d.rm}">確定移除</button>`)}
  else if(d.ok){S.cycles.splice(+d.ok,1);save();ui.cycle()}
  else if(d.del){draft=draft.filter(t=>t.id!==d.del);ui.list()}});
 document.addEventListener('change',e=>{const el=e.target,d=el.dataset;
  if(d.n||d.c){const t=draft.find(x=>x.id===(d.n||d.c));if(t)t[d.n?'n':'c']=el.value;return}
  if(el.id==='ws')S.ws=+el.value;else if(el.id==='ms'){S.ms=Math.min(28,Math.max(1,Math.round(+el.value)||1));start()}else return;save()});
-const grid=$('#grid');
-function mark(){const[a,b]=[drag.from,drag.to].sort();grid.querySelectorAll('[data-day]').forEach(el=>el.classList.toggle('sel',drag.moved&&el.dataset.day>=a&&el.dataset.day<=b))}
-grid.addEventListener('pointerdown',e=>{const c=e.target.closest('[data-day]');dragged=false;if(!c||!ready||!e.isPrimary||e.button)return;drag={id:e.pointerId,from:c.dataset.day,to:c.dataset.day,moved:false}});
-document.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const c=document.elementFromPoint(e.clientX,e.clientY)?.closest('#grid [data-day]');if(!c||c.dataset.day===drag.to)return;drag.to=c.dataset.day;drag.moved=true;mark()});
-function endDrag(e){if(!drag||e.pointerId!==drag.id)return;const{from,to,moved}=drag;drag=null;
- if(e.type==='pointercancel'||!moved){grid.querySelectorAll('.sel').forEach(el=>el.classList.remove('sel'));return}
- dragged=true;setTimeout(()=>dragged=false,0);
- const[a,b]=[from,to].sort(),keys=[...grid.querySelectorAll('[data-day]')].map(el=>el.dataset.day).filter(k=>k>=a&&k<=b);ui.bulk(keys)}
-document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
-document.addEventListener('click',e=>{if(dragged){e.stopPropagation();e.preventDefault()}},true);
-dlg.addEventListener('close',()=>grid.querySelectorAll('.sel').forEach(el=>el.classList.remove('sel')));
 start();render();
 try{const raw=localStorage.getItem('shift-journal');if(raw)S=JSON.parse(raw);ready=true;start();render();$('#msg').textContent=''}
 catch(e){$('#msg').textContent='讀取資料失敗，請確認不是無痕模式後重新開啟'}
