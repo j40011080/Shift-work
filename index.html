@@ -31,9 +31,10 @@ header{background:linear-gradient(120deg,#3a56d4,#8338ec 55%,#d6336c);padding:12
 #title,h3{color:var(--acc)}.row>button[data-a]:not(.p){border-color:var(--acc);color:var(--acc)}
 .w{background:var(--acc);color:var(--bg);border-radius:6px;padding:3px 0;font-weight:700}.d:not(.today) b.we{color:#e5487d}
 #up li{font-family:'LXGW WenKai TC','Kaiti TC',serif;font-weight:700;color:var(--memo);font-size:17px}
+button.nav{font-size:32px;line-height:1;min-width:60px;min-height:52px;font-weight:700}button{touch-action:manipulation}
 </style></head><body><main>
 <header><h1>班表記事</h1><button data-a="types">班別</button><button data-a="cycle">循環排班</button><button data-a="set">設定</button></header>
-<div class="row"><button data-a="prev" aria-label="上個月">‹</button><div id="title"></div><button data-a="now">今天</button><button data-a="next" aria-label="下個月">›</button></div>
+<div class="row"><button class="nav" data-a="prev" aria-label="上個月">‹</button><div id="title"></div><button data-a="now">今天</button><button class="nav" data-a="next" aria-label="下個月">›</button></div>
 <div class="g" id="grid"></div>
 <h3>接下來的備忘</h3><ul id="up"></ul>
 <button data-a="ics">匯出備忘到手機行事曆（含提醒）</button>
@@ -60,13 +61,14 @@ function render(){
  $('#up').innerHTML=Object.keys(S.days).filter(k=>k>=today&&S.days[k].m).sort().slice(0,5).map(k=>`<li>${k.slice(5).replace('-','/')}　${esc(S.days[k].m)}</li>`).join('')||'<li>點日期就能新增備忘</li>';
 }
 function save(){render();try{localStorage.setItem('shift-journal',JSON.stringify(S));$('#msg').textContent='已儲存在這台裝置'}catch(e){$('#msg').textContent='儲存失敗，請確認不是無痕模式'}}
-function open(html,foot='<button data-a="close">關閉</button>'){dlg.innerHTML=html+'<div class="row">'+foot+'</div>';if(!dlg.open)dlg.showModal()}
+function open(html,foot='<button data-a="close">關閉</button>'){dlg.innerHTML='<span tabindex="-1" autofocus></span>'+html+'<div class="row">'+foot+'</div>';if(!dlg.open)dlg.showModal()}
 const opts=v=>S.types.map(t=>`<option value="${esc(t.id)}"${t.id===v?' selected':''}>${esc(t.n)}</option>`).join('');
 let seq=[],editDay,draft=[];
 const ui={
- day(k){editDay=k;const o=S.days[k]||{},cur=shift(k)?.id;open(`<h3>${k}</h3><label>班別<select id="t">${cur?'':'<option value="" selected disabled>尚未排班</option>'}${opts(cur)}</select></label><label>備忘<input id="m" value="${esc(o.m||'')}" maxlength="100"></label><div class="row"><button class="p" data-a="saveDay">儲存</button>${o.t?'<button data-a="clearDay">清除班別</button>':''}</div>`)},
+ day(k){editDay=k;const o=S.days[k]||{},cur=shift(k)?.id;open(`<h3>${k}</h3><label>班別<select id="t">${cur?'':'<option value="" selected disabled>尚未排班</option>'}${opts(cur)}</select></label><label>備忘<input id="m" value="${esc(o.m||'')}" maxlength="100"></label><button data-a="clearMemo">刪除備忘文字</button><div class="row"><button class="p" data-a="saveDay">儲存</button>${o.t?'<button data-a="clearDay">清除班別</button>':''}</div>`)},
  saveDay(){let t=$('#t').value;if(t===cyc(editDay)?.id)t='';const m=$('#m').value.trim();if(t||m)S.days[editDay]={t,m};else delete S.days[editDay];save();dlg.close()},
  clearDay(){const o=S.days[editDay];o.t='';if(!o.m)delete S.days[editDay];save();dlg.close()},
+ clearMemo(){$('#m').value=''},
  types(){draft=S.types.map(t=>({...t}));ui.list()},
  list(){open('<h3>班別</h3>'+draft.map(t=>`<div class="row"><input type="color" value="${esc(t.c)}" data-c="${esc(t.id)}" aria-label="顏色"><input value="${esc(t.n)}" data-n="${esc(t.id)}" style="flex:1" aria-label="名稱"><button data-del="${esc(t.id)}">刪除</button></div>`).join('')+'<button data-a="addType">＋ 新增班別</button>','<button data-a="close">取消</button><button class="p" data-a="saveTypes">儲存</button>')},
  saveTypes(){S.types=draft.map(t=>({...t,n:t.n.trim()||'班別'}));save();dlg.close()},
